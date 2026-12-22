@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pitchops-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pitchops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pitchops_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-pitchops}
+    ports:
+      - "${POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - pitchops_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pitchops} -d ${POSTGRES_DB:-pitchops}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: pitchops-redis
+    ports:
+      - "${REDIS_PORT:-6381}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: pitchops-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      API_PORT: 4001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pitchops}:${POSTGRES_PASSWORD:-pitchops_dev}@postgres:5432/${POSTGRES_DB:-pitchops}?schema=public
+      REDIS_URL: redis://redis:6379
+      AUTO_SEED: "true"
+    ports:
+      - "${API_PORT:-4001}:4001"
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4001}
+    container_name: pitchops-web
+    depends_on:
+      - api
+    environment:
+      INTERNAL_API_URL: http://api:4001
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4001}
+    ports:
+      - "${WEB_PORT:-3001}:3000"
+
+volumes:
+  pitchops_pgdata:

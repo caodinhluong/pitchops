@@ -1,0 +1,13 @@
+{
+  "name": "pitchops",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sports Tournament Scheduler & Realtime Match Center — NestJS + Socket.IO Redis Pub/Sub + Next.js SVG Bracket + Dynamic OG Poster.",
+  "scripts": {
+    "infra:up": "docker compose up -d --wait postgres redis",
+    "infra:down": "docker compose down",
+    "test:api": "npm --prefix apps/api test",
+    "build:api": "npm --prefix apps/api run build",
+    "build:web": "npm --prefix apps/web run build"
+  }
+}
