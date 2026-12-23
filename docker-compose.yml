@@ -41,6 +41,7 @@ services:
       API_PORT: 4001
       DATABASE_URL: postgresql://${POSTGRES_USER:-pitchops}:${POSTGRES_PASSWORD:-pitchops_dev}@postgres:5432/${POSTGRES_DB:-pitchops}?schema=public
       REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-pitchops-dev-jwt-secret-change-me}
       AUTO_SEED: "true"
     ports:
       - "${API_PORT:-4001}:4001"

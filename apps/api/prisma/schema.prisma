@@ -7,20 +7,47 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  role         String   @default("spectator") // spectator | referee | organizer
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("users")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  actorEmail   String   @map("actor_email")
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String   @map("resource_id")
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
 model Tournament {
-  id               String   @id @default(uuid())
-  name             String
-  slug             String   @unique
-  sport            String   @default("football") // football | pickleball | badminton
-  format           String   @default("group_knockout") // round_robin | knockout | group_knockout
-  status           String   @default("active") // draft | active | completed
-  pitches          Json     @default("[\"Pitch A\", \"Pitch B\"]")
-  matchDurationMin Int      @default(40) @map("match_duration_min")
-  breakMin         Int      @default(10) @map("break_min")
-  winPoints        Int      @default(3) @map("win_points")
-  drawPoints       Int      @default(1) @map("draw_points")
-  startDate        DateTime @default(now()) @map("start_date")
-  createdAt        DateTime @default(now()) @map("created_at")
+  id                        String   @id @default(uuid())
+  name                      String
+  slug                      String   @unique
+  sport                     String   @default("football") // football | pickleball | badminton
+  format                    String   @default("group_knockout") // round_robin | knockout | group_knockout
+  status                    String   @default("active") // draft | active | completed
+  pitches                   Json     @default("[\"Pitch A\", \"Pitch B\"]")
+  legs                      Int      @default(1) // 1 = single round-robin, 2 = home & away
+  thirdPlaceMatch           Boolean  @default(true) @map("third_place_match")
+  yellowCardSuspensionLimit Int      @default(2) @map("yellow_card_suspension_limit")
+  matchDurationMin          Int      @default(40) @map("match_duration_min")
+  breakMin                  Int      @default(10) @map("break_min")
+  winPoints                 Int      @default(3) @map("win_points")
+  drawPoints                Int      @default(1) @map("draw_points")
+  startDate                 DateTime @default(now()) @map("start_date")
+  createdAt                 DateTime @default(now()) @map("created_at")
 
   teams   Team[]
   matches Match[]
@@ -38,6 +65,7 @@ model Team {
   seed         Int     @default(1)
 
   tournament  Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  players     Player[]
   homeMatches Match[]      @relation("HomeTeam")
   awayMatches Match[]      @relation("AwayTeam")
   wonMatches  Match[]      @relation("WinnerTeam")
@@ -47,30 +75,49 @@ model Team {
   @@map("teams")
 }
 
+model Player {
+  id           String   @id @default(uuid())
+  teamId       String   @map("team_id")
+  name         String
+  jerseyNumber Int      @default(1) @map("jersey_number")
+  position     String   @default("MID") // GK | DEF | MID | FWD | SINGLES | DOUBLES
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@map("players")
+}
+
 model Match {
-  id              String    @id @default(uuid())
-  tournamentId    String    @map("tournament_id")
-  stage           String    @default("group") // group | knockout
-  groupName       String?   @map("group_name")
-  roundNumber     Int       @map("round_number")
-  matchOrder      Int       @map("match_order")
-  label           String
-  homeTeamId      String?   @map("home_team_id")
-  awayTeamId      String?   @map("away_team_id")
-  homeScore       Int       @default(0) @map("home_score")
-  awayScore       Int       @default(0) @map("away_score")
-  homeYellowCards Int       @default(0) @map("home_yellow_cards")
-  awayYellowCards Int       @default(0) @map("away_yellow_cards")
-  homeRedCards    Int       @default(0) @map("home_red_cards")
-  awayRedCards    Int       @default(0) @map("away_red_cards")
-  status          String    @default("scheduled") // scheduled | live | finished
-  pitch           String?
-  scheduledAt     DateTime? @map("scheduled_at")
-  nextMatchId     String?   @map("next_match_id")
-  nextSlot        String?   @map("next_slot") // home | away
-  winnerTeamId    String?   @map("winner_team_id")
-  startedAt       DateTime? @map("started_at")
-  finishedAt      DateTime? @map("finished_at")
+  id               String    @id @default(uuid())
+  tournamentId     String    @map("tournament_id")
+  stage            String    @default("group") // group | knockout
+  groupName        String?   @map("group_name")
+  roundNumber      Int       @map("round_number")
+  matchOrder       Int       @map("match_order")
+  label            String
+  homeTeamId       String?   @map("home_team_id")
+  awayTeamId       String?   @map("away_team_id")
+  homeScore        Int       @default(0) @map("home_score")
+  awayScore        Int       @default(0) @map("away_score")
+  homePenaltyScore Int?      @map("home_penalty_score")
+  awayPenaltyScore Int?      @map("away_penalty_score")
+  homeYellowCards  Int       @default(0) @map("home_yellow_cards")
+  awayYellowCards  Int       @default(0) @map("away_yellow_cards")
+  homeRedCards     Int       @default(0) @map("home_red_cards")
+  awayRedCards     Int       @default(0) @map("away_red_cards")
+  status           String    @default("scheduled") // scheduled | live | halftime | penalties | finished
+  pitch            String?
+  scheduledAt      DateTime? @map("scheduled_at")
+  isThirdPlace     Boolean   @default(false) @map("is_third_place")
+  nextMatchId      String?   @map("next_match_id")
+  nextSlot         String?   @map("next_slot") // home | away
+  loserNextMatchId String?   @map("loser_next_match_id")
+  loserNextSlot    String?   @map("loser_next_slot") // home | away
+  winnerTeamId     String?   @map("winner_team_id")
+  startedAt        DateTime? @map("started_at")
+  finishedAt       DateTime? @map("finished_at")
 
   tournament Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   homeTeam   Team?        @relation("HomeTeam", fields: [homeTeamId], references: [id], onDelete: SetNull)
@@ -83,14 +130,15 @@ model Match {
 }
 
 model MatchEvent {
-  id         String   @id @default(uuid())
-  matchId    String   @map("match_id")
-  teamId     String?  @map("team_id")
-  type       String   // goal | own_goal | yellow_card | red_card | kickoff | fulltime | note
-  playerName String?  @map("player_name")
-  minute     Int      @default(0)
-  note       String?
-  createdAt  DateTime @default(now()) @map("created_at")
+  id               String   @id @default(uuid())
+  matchId          String   @map("match_id")
+  teamId           String?  @map("team_id")
+  type             String   // kickoff | halftime | second_half | goal | own_goal | yellow_card | red_card | penalty_scored | penalty_missed | fulltime | note
+  playerName       String?  @map("player_name")
+  assistPlayerName String?  @map("assist_player_name")
+  minute           Int      @default(0)
+  note             String?
+  createdAt        DateTime @default(now()) @map("created_at")
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
   team  Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)

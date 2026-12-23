@@ -6,23 +6,42 @@ on:
   pull_request:
 
 jobs:
-  api-nestjs:
+  api-unit-integration-stress:
+    name: NestJS API (Layer 1 Unit + Layer 3 Postgres/Redis Integration + Layer 4 Concurrency Stress)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/api
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - run: npx prisma generate
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
+      - name: Install dependencies & build API
+        working-directory: apps/api
+        run: |
+          npm install
+          npx prisma generate
+          npm run typecheck
+          npm run build
+      - name: Layer 1 — Engine & Security Unit Tests (with V8 coverage)
+        working-directory: apps/api
+        run: npm run test:cov
+      - name: Start PostgreSQL 16 & Redis 7
+        run: docker compose up -d --wait postgres redis
+      - name: Push Prisma v2 schema & run Layer 3 Integration + Layer 4 Stress Tests
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://pitchops:pitchops_dev@127.0.0.1:5435/pitchops?schema=public
+          REDIS_URL: redis://127.0.0.1:6381
+          JWT_SECRET: pitchops-ci-jwt-secret
+        run: |
+          npx prisma db push --skip-generate --accept-data-loss
+          npm run test:int
+          npm run test:stress
+      - name: Tear down infra
+        if: always()
+        run: docker compose down -v
 
-  web-nextjs:
+  web-component-and-build:
+    name: Next.js 15 Dashboard (Layer 2 Component Tests + Typecheck + Build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,6 +51,54 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install
+      - run: npm test
       - run: npm run typecheck
-      - run: npm run build
+      - run: NEXT_PUBLIC_API_URL=http://localhost:4001 npm run build
+
+  fullstack-2tab-e2e:
+    name: Layer 5 Full-Stack 2-Tab Real Chromium E2E
+    runs-on: ubuntu-latest
+    needs: [api-unit-integration-stress, web-component-and-build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build API & Next.js Standalone Web + Install Chromium
+        run: |
+          (cd apps/api && npm install && npm run build)
+          (cd apps/web && npm install && npx playwright install --with-deps chromium && NEXT_PUBLIC_API_URL=http://localhost:4001 npm run build && cp -r .next/static .next/standalone/.next/static)
+      - name: Start PostgreSQL 16 & Redis 7
+        run: docker compose up -d --wait postgres redis
+      - name: Boot Stack & Run 2-Tab Real Chromium E2E Journeys
+        env:
+          DATABASE_URL: postgresql://pitchops:pitchops_dev@127.0.0.1:5435/pitchops?schema=public
+          REDIS_URL: redis://127.0.0.1:6381
+          JWT_SECRET: pitchops-ci-jwt-secret
+        run: |
+          set -euo pipefail
+          (cd apps/api && npx prisma db push --skip-generate --accept-data-loss)
+
+          API_PID=""
+          WEB_PID=""
+          cleanup() {
+            for pid in "$WEB_PID" "$API_PID"; do
+              if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then kill "$pid" || true; fi
+            done
+          }
+          trap cleanup EXIT
+
+          API_PORT=4001 AUTO_SEED="true" node apps/api/dist/main.js > /tmp/po-api.log 2>&1 &
+          API_PID=$!
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4001/health && break; sleep 0.5; done
+
+          HOSTNAME="127.0.0.1" PORT=3001 INTERNAL_API_URL="http://127.0.0.1:4001" NEXT_PUBLIC_API_URL="http://localhost:4001" \
+            node apps/web/.next/standalone/server.js > /tmp/po-web.log 2>&1 &
+          WEB_PID=$!
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3001 >/dev/null && break; sleep 0.5; done
+
+          cd apps/web && E2E_API_URL=http://localhost:4001 E2E_WEB_URL=http://localhost:3001 npm run test:e2e
+      - name: Tear down infra
+        if: always()
+        run: docker compose down -v

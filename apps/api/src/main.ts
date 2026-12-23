@@ -19,22 +19,23 @@ async function bootstrap() {
   }
 
   const swaggerCfg = new DocumentBuilder()
-    .setTitle('PitchOps Tournament Engine API')
+    .setTitle('PitchOps Tournament Operations Engine API')
     .setDescription(
-      'Berger Round-Robin + Constraint Pitch Scheduler + FIFA Head-to-Head Standings + Realtime Socket.IO Match Center',
+      'Berger Round-Robin (Single/Double Legs) + Conflict-Checked Pitch Scheduler + FIFA Recursive H2H Standings + Event-Sourced Match Ledger (Undo & Penalties) + Socket.IO Redis Pub/Sub',
     )
-    .setVersion('1.0.0')
+    .setVersion('2.0.0')
+    .addBearerAuth()
     .build();
   const doc = SwaggerModule.createDocument(app, swaggerCfg);
   SwaggerModule.setup('docs', app, doc);
 
   const port = Number(process.env.API_PORT || 4001);
   await app.listen(port);
-  console.log(`[pitchops-api] NestJS listening on http://localhost:${port} (Swagger: /docs)`);
+  console.log(`[pitchops-api] NestJS v2.0 listening on http://localhost:${port} (Swagger: /docs)`);
 
   const shutdown = async () => {
-    await redisAdapter.closeRedis();
     await app.close();
+    await redisAdapter.closeRedis();
     process.exit(0);
   };
   process.on('SIGINT', shutdown);

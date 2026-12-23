@@ -9,7 +9,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
-    "test": "vitest run"
+    "test": "vitest run src/",
+    "test:cov": "vitest run src/ --coverage",
+    "test:int": "RUN_INTEGRATION=true vitest run test/integration.spec.ts",
+    "test:stress": "RUN_INTEGRATION=true vitest run test/stress.spec.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.10",
@@ -29,6 +32,7 @@
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "^2.1.9",
     "prisma": "^6.3.1",
     "socket.io-client": "^4.8.1",
     "tsx": "^4.19.2",
